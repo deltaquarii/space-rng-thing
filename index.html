@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Space Objects RNG</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { background: #020205; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+  #stage {
+    position: relative; height: 48vh; min-height: 310px;
+    background: radial-gradient(circle at 50% 45%, #070812 0%, #020205 75%);
+    border-bottom: 1px solid #1e293b; display: flex; flex-direction: column; justify-content: space-between; padding: 12px 16px; overflow: hidden;
+  }
+  .starfield { position: absolute; inset: 0; pointer-events: none; }
+  .bg-star { position: absolute; background: #fff; border-radius: 50%; }
+  #hud { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 700; }
+  .hud-pill { background: rgba(15, 23, 42, 0.85); border: 1px solid #1e293b; padding: 6px 12px; border-radius: 8px; }
+  .hud-pill span { color: #38bdf8; }
+  #center-display { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; text-align: center; }
+  #object-canvas { width: 130px; height: 130px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; transition: transform 0.2s cubic-bezier(.2,1.4,.4,1); }
+  .pop { transform: scale(1.14); }
+  #roll-name { font-size: 24px; font-weight: 900; letter-spacing: 0.4px; line-height: 1.2; }
+  #roll-meta { font-size: 14px; font-weight: 800; margin-top: 3px; }
+  #roll-gain { font-size: 12px; color: #4ade80; font-weight: 700; min-height: 18px; margin-top: 2px; }
+  #controls { position: relative; z-index: 2; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  button {
+    border: none; border-radius: 8px; padding: 10px 18px; font-size: 13px; font-weight: 800; color: #fff; cursor: pointer;
+    transition: transform 0.08s, opacity 0.15s, background 0.15s;
+  }
+  button:active:not(:disabled) { transform: scale(0.96); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  #btn-roll { background: #2563eb; min-width: 130px; }
+  #btn-roll:hover:not(:disabled) { background: #1d4ed8; }
+  #btn-auto { background: #334155; }
+  #btn-auto.active { background: #16a34a; }
+  #btn-skill { background: #334155; }
+  #btn-skill.ready { background: #d97706; }
+  #btn-skill.active { background: #eab308; color: #09090b; }
+  #btn-admin-toggle { background: #7c3aed; display: none; }
+  #admin-panel {
+    display: none; position: absolute; top: 48px; right: 16px; z-index: 20; width: 260px;
+    background: #131129; border: 1px solid #6d28d9; border-radius: 10px; padding: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+  }
+  #admin-panel h4 { font-size: 13px; color: #c4b5fd; margin-bottom: 8px; }
+  #admin-panel input {
+    width: 100%; background: #09090f; border: 1px solid #334155; color: #fff; padding: 7px 9px; border-radius: 6px; font-size: 12px; margin-bottom: 8px;
+  }
+  .admin-btn { width: 100%; margin-bottom: 6px; padding: 8px; font-size: 12px; }
+  #bottom { flex: 1; background: #12141c; display: flex; flex-direction: column; overflow: hidden; }
+  #tabs { display: flex; background: #1a1d28; border-bottom: 1px solid #262938; }
+  .tab-btn { flex: 1; background: transparent; border-radius: 0; padding: 11px; color: #94a3b8; font-size: 13px; border-bottom: 2px solid transparent; }
+  .tab-btn.active { color: #fff; border-bottom-color: #38bdf8; background: rgba(56, 189, 248, 0.06); }
+  .panel { flex: 1; overflow-y: auto; padding: 12px 16px; display: none; }
+  .panel.active { display: block; }
+  .shop-card {
+    background: #1a1d28; border: 1px solid #262938; border-radius: 10px; padding: 12px 14px;
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; gap: 12px;
+  }
+  .shop-info h3 { font-size: 14px; color: #f8fafc; margin-bottom: 2px; }
+  .shop-info p { font-size: 12px; color: #94a3b8; }
+  .buy-btn { background: #16a34a; min-width: 115px; }
+  .buy-btn:disabled { background: #334155; }
+  #index-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 9px; }
+  .idx-card {
+    position: relative; overflow: hidden; background: #171923; border: 1px solid #262938; border-radius: 9px;
+    padding: 10px 12px; display: flex; align-items: center; gap: 10px; cursor: default; min-height: 58px;
+  }
+  .idx-card.unlocked { cursor: pointer; border-color: #334155; }
+  .idx-card.unlocked:hover { border-color: #64748b; }
+  .swatch { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; background: #2d3345; z-index: 2; }
+  .idx-text { flex: 1; min-width: 0; z-index: 2; }
+  .idx-name { font-size: 13px; font-weight: 800; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .idx-sub { font-size: 11px; font-weight: 700; color: #64748b; margin-top: 2px; }
+  .idx-count { font-size: 12px; font-weight: 800; color: #cbd5e1; z-index: 2; }
+  .sunburst {
+    position: absolute; top: -26px; right: -26px; width: 88px; height: 88px; border-radius: 50%; pointer-events: none; z-index: 1;
+    opacity: 0.38; animation: spinRay 7s linear infinite;
+    -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 15%, rgba(0,0,0,0) 70%);
+    mask-image: radial-gradient(circle, rgba(0,0,0,1) 15%, rgba(0,0,0,0) 70%);
+  }
+  @keyframes spinRay { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .idx-particle { position: absolute; pointer-events: none; z-index: 1; border-radius: 50%; animation: floatParticle 2.8s ease-in-out infinite; }
+  .idx-particle.glitch-sq { border-radius: 1px; animation: glitchJump 0.6s steps(2) infinite; }
+  @keyframes floatParticle {
+    0%, 100% { transform: translateY(0px) scale(0.85); opacity: 0.25; }
+    50% { transform: translateY(-9px) scale(1.2); opacity: 0.9; }
+  }
+  @keyframes glitchJump {
+    0% { transform: translate(0, 0); opacity: 0.9; }
+    50% { transform: translate(4px, -3px); opacity: 0.3; }
+    100% { transform: translate(-3px, 2px); opacity: 0.85; }
+  }
+  .grad-text { background-clip: text !important; -webkit-background-clip: text !important; color: transparent !important; -webkit-text-fill-color: transparent !important; }
+  .moving-grad { background-size: 220% 220% !important; animation: moveGrad 3.5s ease infinite; }
+  @keyframes moveGrad { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+  .pulse-secret { animation: pulseSecret 1.8s ease-in-out infinite; }
+  @keyframes pulseSecret { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  .glitch-jitter { display: inline-block; animation: rgbJitter 2.4s infinite; }
+  @keyframes rgbJitter {
+    0%, 92%, 100% { transform: translate(0,0); text-shadow: none; }
+    94% { transform: translate(-2px, 1px); text-shadow: 2px 0 #00ffff, -2px 0 #ff0055; }
+    96% { transform: translate(2px, -1px); text-shadow: -2px 0 #00ffff, 2px 0 #ff0055; }
+  }
+  .black-glitch { display: inline-block; animation: blackGlitch 1.6s steps(2) infinite; }
+  @keyframes blackGlitch {
+    0%, 80%, 100% { transform: translate(0,0); text-shadow: 0 0 6px #52525b; }
+    85% { transform: translate(-2px, 0); text-shadow: 2px 0 #ff0055, -2px 0 #00ffff; }
+    90% { transform: translate(2px, 1px); text-shadow: -2px 0 #ff0055, 2px 0 #00ffff; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div class="starfield" id="starfield"></div>
+  <div id="hud">
+    <div class="hud-pill">Energy: <span id="stat-energy">0</span></div>
+    <div class="hud-pill">Luck: <span id="stat-luck">1.00x</span></div>
+    <div class="hud-pill">Rolls: <span id="stat-rolls">0</span></div>
+  </div>
+  <div id="center-display">
+    <div id="object-canvas"></div>
+    <div id="roll-name" style="color:#C8C8C8;">Space Dust</div>
+    <div id="roll-meta" style="color:#C8C8C8;">Common • 1 in 2</div>
+    <div id="roll-gain"></div>
+  </div>
+  <div id="controls">
+    <button id="btn-roll">ROLL</button>
+    <button id="btn-auto">Auto-Roll: Locked</button>
+    <button id="btn-skill">Lucky Streak: Locked</button>
+    <button id="btn-admin-toggle">Admin</button>
+  </div>
+  <div id="admin-panel">
+    <h4>Admin Testing Tools</h4>
+    <input type="number" id="admin-luck-input" placeholder="Luck Override (0 = normal)" />
+    <button class="admin-btn" style="background:#059669;" id="admin-energy-btn">+999,999,999,999,999 Energy</button>
+    <button class="admin-btn" style="background:#d97706;" id="admin-unlock-btn">Unlock All 105 Rarities</button>
+    <button class="admin-btn" style="background:#dc2626;" id="admin-reset-btn">Reset Save Data</button>
+  </div>
+</div>
+
+<div id="bottom">
+  <div id="tabs">
+    <button class="tab-btn active" data-tab="shop">UPGRADE SHOP</button>
+    <button class="tab-btn" data-tab="index" id="tab-index-label">DISCOVERY INDEX (0 / 103)</button>
+  </div>
+  <div class="panel active" id="panel-shop"></div>
+  <div class="panel" id="panel-index"><div id="index-grid"></div></div>
+</div>
+
+<script>
+const ADMIN_PASSCODE = "antares";
+
+const OBJECTS = [
+  [1,"Common","Space Dust",2,["#C8C8C8"],null,null,null,"#9ca3af","dust"],
+  [2,"Standard","Hygiea",3,["#A0CDB3"],null,null,null,"#646870","asteroid"],
+  [3,"Fine","Vesta",4,["#78D29E"],null,null,null,"#9e9689","asteroid"],
+  [4,"Notable","Ceres",6,["#50D888"],null,null,null,"#888b90","dwarf"],
+  [5,"Fortunate","Haumea",8,["#28DD73"],null,null,null,"#e6ecf2","ellipsoid"],
+  [6,"Uncommon","Eris",10,["#00E25E"],null,null,null,"#dce4ec","dwarf"],
+  [7,"Gleaming","Deimos",12,["#01D675"],null,null,null,"#a89882","asteroid"],
+  [8,"Shiny","Phobos",15,["#02CA8C"],null,null,null,"#7a7269","asteroid"],
+  [9,"Distinguished","Enceladus",20,["#03BEA3"],null,null,null,"#f4faff","moon"],
+  [10,"Scarce","Oberon",25,["#05B3B9"],null,null,null,"#8b7973","moon"],
+  [11,"Precious","Triton",30,["#06A7D0"],null,null,null,"#dfb8a6","moon"],
+  [12,"Valued","Io",35,["#079BE7"],null,null,null,"#f4c430","moon"],
+  [13,"Polished","Luna (The Moon)",40,["#0895F3"],null,null,null,"#c4c8ce","moon"],
+  [14,"Rare","Halley's Comet",50,["#088FFE"],null,null,null,"#7ce8ff","comet"],
+  [15,"Sapphire","Pluto",75,["#3F7EFE"],null,null,null,"#d6b89a","dwarf"],
+  [16,"Mystic","Titan",100,["#766DFE"],null,null,null,"#e69a38","planet"],
+  [17,"Enchanted","Ganymede",150,["#AD5CFF"],null,null,null,"#9b9386","moon"],
+  [18,"Exceptional","Kepler-37b",200,["#C954FF"],null,null,null,"#8c6e5d","planet"],
+  [19,"Epic","Mercury",250,["#E44BFF"],null,null,null,"#9a9b9f","planet"],
+  [20,"Majestic","Mars",350,["#E864DC"],null,null,null,"#d95836","planet"],
+  [21,"Exotic","Venus",450,["#ED7CB9"],null,null,null,"#ead09e","planet"],
+  [22,"Relic","Earth",600,["#F29596"],null,null,null,"#2b7de9","earth"],
+  [23,"Fabled","Uranus",750,["#F6AE72"],null,null,null,"#7ce3f4","ringed"],
+  [24,"Heroic","Neptune",850,["#FAC64F"],null,null,null,"#2b5ce6","planet"],
+  [25,"Lustrous","Sirius B",950,["#FDD33E"],null,null,null,"#e6f4ff","star_cross"],
+  [26,"Legendary","Saturn",1000,["#FFDF2C"],null,null,null,"#e6c78a","ringed"],
+  [27,"Gilded","Jupiter",2000,["#FFB32C"],null,null,null,"#d9a878","banded"],
+  [28,"Superior","Beta Pictoris b",2500,["#FF862C"],null,null,null,"#e88438","banded"],
+  [29,"Radiant","Gliese 229B",3250,["#FF5A2B"],null,null,null,"#7a2444","browndwarf"],
+  [30,"Elite","Teide 1",4000,["#FF442B"],null,null,null,"#a82c28","browndwarf"],
+  [31,"Mythic","Barnard's Star",5000,["#FF2E2B"],null,null,null,"#d9482b","star"],
+  [32,"Prismatic","Kapteyn's Star",6000,["#FF78C0","#F478FF","#CC73FF"],null,null,"still_grad","#e04e2e","star"],
+  [33,"Unreal","Proxima Centauri",7000,["#47FFBB","#39D098"],null,null,"still_grad","#e84a27","star"],
+  [34,"Masterwork","Lacaille 8760",8000,["#FF9E2C","#FFC881"],null,null,"still_grad","#f06432","star"],
+  [35,"Ancient","Alpha Centauri B",9000,["#C88A4B","#C88A4B","#65BAAD"],null,null,"still_grad","#ffa845","star"],
+  [36,"Divine","The Sun (Sol)",10000,["#FFF8D6","#FFF4B4"],"#FFEF91",null,"still_grad","#ffd93d","star"],
+  [37,"Empyrean","Alpha Centauri A",15000,["#7DD3FC","#FFE667"],"#FFED87",null,"still_grad","#fff08a","star"],
+  [38,"Transcendent","Sirius A",20000,["#E0F7FF","#65CCF8"],"#FFFFFF",null,"still_grad","#dceeff","star_cross"],
+  [39,"Glitched","Vega",24000,["#FF00FF","#111111"],"#FF00FF",null,"glitch","#cfe8ff","star_cross"],
+  [40,"Celestial","Hadar",28000,["#97A9F5","#C898F5"],"#B5B7FF",null,"still_grad","#99ccff","star_cross"],
+  [41,"Ethereal","Capella",35000,["#A7F3D0","#E9A9FF"],"#8FF7F3",null,"still_grad","#ffe270","star_cross"],
+  [42,"Sovereign","Pollux",42000,["#A42828","#E69514"],"#DA6547",null,"still_grad","#ffb24d","star_cross"],
+  [43,"Secret","Arcturus",50000,["#09090B","#FF3B3B"],"#FF0000",null,"pulse","#ff8c38","star_cross"],
+  [44,"Astral","Aldebaran",56000,["#4F48B5","#6366F1","#89A5FF"],"#A6BBFF","#FFFFFF","moving_grad","#ff6b35","star_cross"],
+  [45,"Arcana","Polaris",62000,["#2DD4BF","#8B5CF6"],"#5FA3DC",null,"moving_grad","#fff5cc","star_cross"],
+  [46,"Hallowed","Mirfak",68000,["#FFDD85","#F3B919"],"#FFDD85","#FFD36C","moving_grad","#fff2b8","star_cross"],
+  [47,"Sublime","Alphard",74000,["#F472B6","#5CC7F5"],"#D2FA7C","#D2FA7C","moving_grad","#ff5733","star_cross"],
+  [48,"Infernal","Canopus",80000,["#EB1414","#E95635","#EE8E49"],"#E95635","#EB1414","moving_grad","#fff8dc","star_cross"],
+  [49,"Oblivion","Mirach",86000,["#251B2C","#9638A0","#D042A7"],null,"#D453AF","moving_grad","#e8432e","star_cross"],
+  [50,"Singularity","Sagittarius A*",90000,["#18181B","#F97316","#FDE047"],"#F97316","#F97316","moving_grad","#ff9e3d","blackhole"],
+  [51,"Exalted","Rigel",95000,["#E1F4FF","#60A5FA","#2563EB"],null,"#60A5FA","moving_grad","#7ab8ff","star_cross"],
+  [52,"Apex","Gacrux",100000,["#FF5454","#FFB951","#FDF25A","#57FFB0","#67E1FF","#CB63FF"],"RAINBOW","RAINBOW","moving_grad","#e63926","star_cross"],
+[53,"Paragon","Deneb",150000,["#E0F2FE","#38BDF8","#818CF8"],"#7DD3FC","#7DD3FC","moving_grad","#e8f4ff","star_cross"],
+  [54,"Zephyr","Avior",200000,["#99F6E4","#38BDF8","#FDE68A"],"#5EEAD4",null,"moving_grad","#ff9442","star_cross"],
+  [55,"Dread","Wezen",250000,["#3F1D2B","#BE123C","#FB7185"],"#F43F5E","#F43F5E","moving_grad","#fff6cc","star_cross"],
+  [56,"Mythos","Suhail",300000,["#FDE047","#F59E0B","#B45309"],"#FBBF24","#FBBF24","moving_grad","#ff7b33","star_cross"],
+  [57,"Luminary","Rasalgethi",350000,["#FEF08A","#FB923C","#EF4444"],"#FDBA74","#FDBA74","moving_grad","#f04829","star_cross"],
+  [58,"Abyssal","The Pistol Star",425000,["#0F172A","#1D4ED8","#38BDF8"],"#38BDF8","#38BDF8","moving_grad","#6bb8ff","star_cross"],
+  [59,"Voidborne","La Superba",500000,["#1E1B4B","#7E22CE","#E11D48"],"#C084FC","#C084FC","moving_grad","#d91e2a","star_cross"],
+  [60,"Eclipse","TV Geminorum",560000,["#09090B","#EA580C","#FDE047"],"#FB923C","#FB923C","moving_grad","#f04828","star_cross"],
+  [61,"Solstice","Rho Cassiopeiae",620000,["#FEF9C3","#FACC15","#F97316"],"#FDE047","#FDE047","moving_grad","#ffe066","star_cross"],
+  [62,"Ignis","Antares",680000,["#7F1D1D","#EF4444","#FBBF24"],"#EF4444","#EF4444","moving_grad","#e62e25","star_cross"],
+  [63,"Valkyrie","Betelgeuse",750000,["#FFFBEB","#F59E0B","#DC2626"],"#FCD34D","#FCD34D","moving_grad","#ff5428","star_cross"],
+  [64,"Seraphic","UY Scuti",825000,["#FDF2F8","#F472B6","#FDE047"],"#F9A8D4","#F9A8D4","moving_grad","#e03824","star_cross"],
+  [65,"Chronos","S Cassiopeiae",900000,["#CFFAFE","#06B6D4","#6366F1"],"#22D3EE","#22D3EE","moving_grad","#eb452a","star_cross"],
+  [66,"Hyperion","KW Sagittarii",1000000,["#FFEDD5","#F97316","#DC2626"],"#FB923C","#FB923C","moving_grad","#dc2626","star_cross"],
+  [67,"Valhalla","MY Cephei",1250000,["#E0E7FF","#818CF8","#FACC15"],"#A5B4FC","#A5B4FC","moving_grad","#d91e2a","star_cross"],
+  [68,"Pandemonium","VY Canis Majoris",1600000,["#450A0A","#DC2626","#A855F7"],"#F43F5E","#F43F5E","moving_grad","#c81e1e","star_cross"],
+  [69,"Maelstrom","AH Scorpii",2000000,["#1E3A8A","#06B6D4","#F43F5E"],"#38BDF8","#38BDF8","moving_grad","#e83e25","star_cross"],
+  [70,"Cataclysmic","Stephenson 2-18",2500000,["#7F1D1D","#FF3B1F","#FDE047"],"#FF5733","#FF5733","moving_grad","#ff3b1f","star_cross"],
+  [71,"Nova","Hercules A",3500000,["#F472B6","#EC4899","#38BDF8"],"#F472B6","#F472B6","moving_grad","#e84a98","quasar"],
+  [72,"Rift","Messier 87*",5000000,["#18181B","#9333EA","#F97316"],"#C084FC","#C084FC","moving_grad","#ff7b29","blackhole"],
+  [73,"Nucleus","NGC 1600",6500000,["#312E81","#6366F1","#38BDF8"],"#818CF8","#818CF8","moving_grad","#a855f7","blackhole"],
+  [74,"Aether","TON 618",8500000,["#E0F2FE","#38BDF8","#C084FC"],"#7DD3FC","#7DD3FC","moving_grad","#ff5500","quasar"],
+  [75,"Genesis","Phoenix A*",10000000,["#ECFDF5","#34D399","#FACC15"],"#6EE7B7","#6EE7B7","moving_grad","#38bdf8","quasar"],
+  [76,"Nebulous","Ring Nebula",12000000,["#2DD4BF","#818CF8","#F43F5E"],"#5EEAD4","#5EEAD4","moving_grad","#2dd4bf","nebula"],
+  [77,"Mirage","Horsehead Nebula",14000000,["#FBCFE8","#EC4899","#6366F1"],"#F472B6","#F472B6","moving_grad","#ec4899","nebula"],
+  [78,"Entropy","Crab Nebula",16000000,["#38BDF8","#F97316","#EF4444"],"#FB923C","#FB923C","moving_grad","#38bdf8","nebula"],
+  [79,"Monolith","Pillars of Creation",18000000,["#78350F","#F59E0B","#06B6D4"],"#FBBF24","#FBBF24","moving_grad","#f59e0b","nebula"],
+  [80,"Aurelia","Orion Nebula",20000000,["#FDE047","#F472B6","#38BDF8"],"#FDE047","#FDE047","moving_grad","#e85d9e","nebula"],
+  [81,"Umbra","Carina Nebula",28000000,["#09090B","#3B82F6","#F97316"],"#60A5FA","#60A5FA","moving_grad","#f97316","nebula"],
+  [82,"Apotheosis","Tarantula Nebula",36000000,["#FEF08A","#22D3EE","#E879F9"],"#67E8F9","#67E8F9","moving_grad","#22d3ee","nebula"],
+  [83,"Stargazing","Large Magellanic Cloud",45000000,["#1E1B4B","#60A5FA","#F472B6"],"#93C5FD","#93C5FD","moving_grad","#93c5fd","galaxy"],
+  [84,"Galactic","Triangulum Galaxy",58000000,["#3B82F6","#8B5CF6","#EC4899"],"#A78BFA","#A78BFA","moving_grad","#7aa2ff","galaxy"],
+  [85,"Perpetual","Sombrero Galaxy",72000000,["#FEF9C3","#FACC15","#6366F1"],"#FDE047","#FDE047","moving_grad","#fef08a","galaxy"],
+  [86,"Spiralis","Whirlpool Galaxy",85000000,["#38BDF8","#818CF8","#F472B6"],"#7DD3FC","#7DD3FC","moving_grad","#60a5fa","galaxy"],
+  [87,"Zenith","Milky Way",100000000,["#FFFBEB","#FDE047","#38BDF8","#C084FC"],"#FDE047","#FDE047","moving_grad","#ffe299","galaxy"],
+  [88,"Equinox","Andromeda Galaxy",120000000,["#F97316","#FDE047","#38BDF8","#6366F1"],"#93C5FD","#93C5FD","moving_grad","#fff0c2","galaxy"],
+  [89,"Kaleidoscope","Pinwheel Galaxy",145000000,["#FF5454","#FACC15","#34D399","#38BDF8","#E879F9"],"RAINBOW","RAINBOW","moving_grad","#60a5fa","galaxy"],
+  [90,"Starscourge","IC 1101",170000000,["#991B1B","#F97316","#FDE047"],"#FB923C","#FB923C","moving_grad","#ffc966","galaxy"],
+  [91,"Dominion","Alcyoneus",200000000,["#701A75","#EC4899","#FACC15"],"#F472B6","#F472B6","moving_grad","#ec4899","quasar"],
+  [92,"Convergence","Local Group",225000000,["#38BDF8","#A855F7","#F43F5E"],"#C084FC","#C084FC","moving_grad","#93c5fd","cluster"],
+  [93,"Prophecy","Fornax Cluster",250000000,["#EEF2FF","#818CF8","#F59E0B"],"#A5B4FC","#A5B4FC","moving_grad","#fbbf24","cluster"],
+  [94,"Polychroma","Virgo Cluster",280000000,["#FF3B3B","#FF9E2C","#FFEE00","#00E25E","#00F0FF","#C084FC","#FF78C0"],"RAINBOW","RAINBOW","moving_grad","#38bdf8","cluster"],
+  [95,"Sanctum","Coma Cluster",310000000,["#FFFBEB","#FDE68A","#34D399"],"#FDE68A","#FDE68A","moving_grad","#fde047","cluster"],
+  [96,"Nexus","Virgo Supercluster",340000000,["#06B6D4","#3B82F6","#E879F9"],"#38BDF8","#38BDF8","moving_grad","#60a5fa","web"],
+  [97,"Absolute","Sculptor Wall",380000000,["#FFFFFF","#94A3B8","#38BDF8"],"#FFFFFF","#FFFFFF","moving_grad","#c084fc","web"],
+  [98,"Origin","Shapley Supercluster",420000000,["#FEF08A","#F97316","#EC4899","#8B5CF6"],"#FDBA74","#FDBA74","moving_grad","#f59e0b","web"],
+  [99,"Nihil","Boötes Void",460000000,["#05050A","#64748B","#A855F7"],"#7E22CE","#7E22CE","moving_grad","#1e293b","void"],
+  [100,"Primordial","Laniakea Supercluster",500000000,["#FDE047","#38BDF8","#F472B6"],"#FDE047","#FDE047","moving_grad","#93c5fd","web"],
+  [101,"unknown","Eridanus Supervoid",650000000,["#050508","#27272A","#52525B"],"#27272A","#18181B","black_glitch","#0f172a","void"],
+  [102,"Continuum","Hercules–Corona Borealis Great Wall",800000000,["#38BDF8","#818CF8","#E879F9","#FDE047"],"#818CF8","#818CF8","moving_grad","#c084fc","web"],
+  [103,"Finality","Observable Universe",1000000000,["#FFFFFF","#38BDF8","#E879F9","#FACC15"],"RAINBOW","RAINBOW","moving_grad","#60a5fa","universe"],
+  [104,"Ineffable","The Big Bang",2000000000,["#FFFFFF","#FEF08A","#FB923C","#F472B6","#38BDF8"],"RAINBOW","RAINBOW","moving_grad","#fef08a","bigbang"],
+  [105,"Omniscience","The Multiverse",10000000000,["#FF5454","#FFB951","#FDF25A","#57FFB0","#67E1FF","#CB63FF","#FFFFFF"],"RAINBOW","RAINBOW","moving_grad","#38bdf8","multiverse"]
+];
+
+const SPEED_COSTS =;
+const RES_COSTS =;
+const MULTI_COSTS =;
+
+const SAVE_KEY = "SpaceRNG_Save_v1";
+let state = {
+  energy: 0, rolls: 0,
+  luckLvl: 0, speedLvl: 0, resLvl: 0, multiLvl: 0,
+  autoUnlocked: false, skillUnlocked: false,
+  skillEndsAt: 0, skillReadyAt: 0,
+  counts: {}, adminUnlocked: false
+};
+let adminLuckOverride = 0;
+let autoRunning = false;
+let lastRollAt = 0;
+
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) Object.assign(state, JSON.parse(raw));
+  } catch (e) {}
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("admin") === ADMIN_PASSCODE) state.adminUnlocked = true;
+}
+function writeSave() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.altKey && e.key.toLowerCase() === "a") {
+    const pw = prompt("Enter Admin Passcode:");
+    if (pw === ADMIN_PASSCODE) {
+      state.adminUnlocked = true;
+      writeSave();
+      updateUI();
+    }
+  }
+});
+
+function fmt(n) {
+  if (n >= 1e15) return (n / 1e15).toFixed(2) + "Qa";
+  if (n >= 1e12) return (n / 1e12).toFixed(2) + "T";
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+  if (n >= 1e4) return (n / 1e3).toFixed(1) + "K";
+  return Math.floor(n).toLocaleString();
+}
+
+function getBaseLuck(lvl) {
+  let l = 1.0;
+  for (let i = 1; i <= lvl; i++) {
+    if (i <= 10) l += 0.25;
+    else if (i <= 20) l += 0.50;
+    else if (i <= 30) l += 1.50;
+    else if (i <= 40) l += 5.00;
+    else if (i <= 50) l += 15.0;
+    else l += 50.0;
+  }
+  return l;
+}
+function getTotalLuck() {
+  let l = adminLuckOverride > 0 ? adminLuckOverride : getBaseLuck(state.luckLvl);
+  if (Date.now() < state.skillEndsAt) l *= 2;
+  return l;
+}
+function getCooldown() { return Math.max(0.5, 2.0 - state.speedLvl * 0.075); }
+function getEnergyMult() { return 1.0 + state.resLvl * 0.25; }
+function getLuckCost() { return state.luckLvl >= 135 ? null : Math.floor(50 * Math.pow(1.25, state.luckLvl)); }
+
+function renderObjectSVG(obj) {
+  const col = obj[8];
+  const shape = obj[9];
+  if (shape === "dust") {
+    return `<svg width="120" height="120" viewBox="0 0 120 120"><circle cx="42" cy="52" r="3" fill="#9ca3af"/><circle cx="72" cy="44" r="4" fill="#6b7280"/><circle cx="58" cy="68" r="2.5" fill="#d1d5db"/><circle cx="80" cy="72" r="3" fill="#9ca3af"/><circle cx="46" cy="76" r="2" fill="#6b7280"/><circle cx="63" cy="48" r="2" fill="#e5e7eb"/></svg>`;
+  }
+  if (shape === "asteroid") {
+    return `<svg width="120" height="120" viewBox="0 0 120 120"><path d="M35,55 Q32,35 58,32 Q85,30 88,58 Q90,82 62,86 Q34,88 35,55 Z" fill="${col}"/><circle cx="52" cy="50" r="7" fill="rgba(0,0,0,0.28)"/><circle cx="70" cy="64" r="5" fill="rgba(0,0,0,0.25)"/></svg>`;
+  }
+  if (shape === "ellipsoid") {
+    return `<svg width="120" height="120" viewBox="0 0 120 120"><ellipse cx="60" cy="60" rx="44" ry="22" transform="rotate(-18 60 60)" fill="${col}"/><ellipse cx="60" cy="60" rx="54" ry="12" transform="rotate(-18 60 60)" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="2"/></svg>`;
+  }
+  if (shape === "comet") {
+    return `<svg width="120" height="120" viewBox="0 0 120 120"><path d="M40,78 L104,22 L82,58 L108,42 L46,84 Z" fill="rgba(124,232,255,0.35)"/><circle cx="42" cy="80" r="11" fill="#e0f7ff"/></svg>`;
+  }
+  if (shape === "ringed") {
+    return `<svg width="130" height="120" viewBox="0 0 130 120"><circle cx="65" cy="60" r="26" fill="${col}"/><ellipse cx="65" cy="60" rx="56" ry="14" transform="rotate(-16 65 60)" fill="none" stroke="${col}" stroke-width="7" opacity="0.75"/></svg>`;
+  }
+  if (shape === "earth") {
+    return `<svg width="120" height="120" viewBox="0 0 120 120"><circle cx="60" cy="60" r="32" fill="#2563eb"/><path d="M45,45 Q55,40 62,50 Q56,64 46,60 Z M68,54 Q78,52 76,68 Q66,70 68,54 Z" fill="#22c55e"/><path d="M36,52 Q60,46 84,54" stroke="rgba(255,255,255,0.65)" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`;
+  }
+  if (shape === "star_cross") {
+    return `<svg width="130" height="130" viewBox="0 0 130 130"><defs><radialGradient id="sg"><stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="${col}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></radialGradient></defs><circle cx="65" cy="65" r="46" fill="url(#sg)" opacity="0.65"/><rect x="10" y="63.5" width="110" height="3" fill="${col}" opacity="0.85"/><rect x="63.5" y="10" width="3" height="110" fill="${col}" opacity="0.85"/><circle cx="65" cy="65" r="22" fill="${col}"/><circle cx="65" cy="65" r="14" fill="#ffffff" opacity="0.55"/></svg>`;
+  }
+  if (shape === "blackhole" || shape === "quasar") {
+    const jet = shape === "quasar" ? `<rect x="62" y="6" width="6" height="118" fill="${col}" opacity="0.7"/>` : "";
+    return `<svg width="130" height="130" viewBox="0 0 130 130">${jet}<ellipse cx="65" cy="65" rx="54" ry="16" transform="rotate(-14 65 65)" fill="none" stroke="${col}" stroke-width="7"/><circle cx="65" cy="65" r="23" fill="#000000" stroke="${col}" stroke-width="3"/></svg>`;
+  }
+  if (shape === "nebula") {
+    return `<svg width="130" height="130" viewBox="0 0 130 130"><circle cx="54" cy="58" r="28" fill="${col}" opacity="0.45"/><circle cx="74" cy="66" r="24" fill="#818cf8" opacity="0.45"/><circle cx="64" cy="52" r="18" fill="#fde047" opacity="0.35"/><circle cx="64" cy="62" r="4" fill="#ffffff"/></svg>`;
+  }
+  if (shape === "galaxy") {
+    return `<svg width="130" height="130" viewBox="0 0 130 130"><ellipse cx="65" cy="65" rx="52" ry="22" transform="rotate(-22 65 65)" fill="none" stroke="${col}" stroke-width="6" opacity="0.7"/><ellipse cx="65" cy="65" rx="34" ry="14" transform="rotate(-22 65 65)" fill="none" stroke="#93c5fd" stroke-width="4" opacity="0.8"/><circle cx="65" cy="65" r="11" fill="#fef08a"/></svg>`;
+  }
+  if (shape === "cluster" || shape === "web" || shape === "universe" || shape === "multiverse") {
+    return `<svg width="130" height="130" viewBox="0 0 130 130"><circle cx="65" cy="65" r="42" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="4 4" opacity="0.75"/><circle cx="48" cy="52" r="6" fill="${col}"/><circle cx="78" cy="48" r="7" fill="#fde047"/><circle cx="64" cy="76" r="8" fill="#f472b6"/><circle cx="82" cy="74" r="5" fill="#38bdf8"/><line x1="48" y1="52" x2="78" y2="48" stroke="${col}" stroke-width="1.5" opacity="0.6"/><line x1="78" y1="48" x2="64" y2="76" stroke="${col}" stroke-width="1.5" opacity="0.6"/><line x1="48" y1="52" x2="64" y2="76" stroke="${col}" stroke-width="1.5" opacity="0.6"/></svg>`;
+  }
+  if (shape === "void") {
+    return `<svg width="130" height="130" viewBox="0 0 130 130"><circle cx="65" cy="65" r="36" fill="#030306" stroke="#334155" stroke-width="2" stroke-dasharray="3 5"/></svg>`;
+  }
+  if (shape === "bigbang") {
+    return `<svg width="130" height="130" viewBox="0 0 130 130"><circle cx="65" cy="65" r="46" fill="#fef08a" opacity="0.25"/><line x1="15" y1="65" x2="115" y2="65" stroke="#ffffff" stroke-width="3"/><line x1="65" y1="15" x2="65" y2="115" stroke="#ffffff" stroke-width="3"/><line x1="28" y1="28" x2="102" y2="102" stroke="#fb923c" stroke-width="2"/><line x1="102" y1="28" x2="28" y2="102" stroke="#38bdf8" stroke-width="2"/><circle cx="65" cy="65" r="16" fill="#ffffff"/></svg>`;
+  }
+  return `<svg width="120" height="120" viewBox="0 0 120 120"><circle cx="60" cy="60" r="32" fill="${col}"/></svg>`;
+}
+
+function applyTextStyle(el, obj, text) {
+  const colors = obj[4];
+  const special = obj[7];
+  el.className = el.dataset.baseClass || "";
+  el.style.background = "";
+  el.style.color = "";
+
+  if (special === "glitch") {
+    el.innerHTML = text.split("").map((ch, i) =>
+      `<span class="glitch-jitter" style="color:${i % 2 === 0 ? "#FF00FF" : "#52525B"}">${ch}</span>`
+    ).join("");
+    return;
+  }
+  el.textContent = text;
+  if (special === "black_glitch") {
+    el.classList.add("black-glitch");
+    el.style.color = "#a1a1aa";
+    return;
+  }
+  if (colors.length === 1) {
+    el.style.color = colors[0];
+  } else {
+    el.style.background = `linear-gradient(90deg, ${colors.join(",")})`;
+    el.classList.add("grad-text");
+    if (special === "moving_grad") el.classList.add("moving-grad");
+    if (special === "pulse") el.classList.add("pulse-secret");
+  }
+}
+
+function showObjectOnStage(obj, gainText = "") {
+  const canvas = document.getElementById("object-canvas");
+  canvas.innerHTML = renderObjectSVG(obj);
+  canvas.classList.remove("pop");
+  void canvas.offsetWidth;
+  canvas.classList.add("pop");
+
+  const nameEl = document.getElementById("roll-name");
+  const metaEl = document.getElementById("roll-meta");
+  nameEl.dataset.baseClass = "";
+  metaEl.dataset.baseClass = "";
+  applyTextStyle(nameEl, obj, obj[2]);
+  applyTextStyle(metaEl, obj, `${obj[1]} • 1 in ${obj[3].toLocaleString()}`);
+  document.getElementById("roll-gain").textContent = gainText;
+}
+
+function rollSingle() {
+  const luck = getTotalLuck();
+  let totalW = 0;
+  const weights = OBJECTS.map(o => {
+    const w = 1 / Math.max(1, o[3] / luck);
+    totalW += w;
+    return w;
+  });
+  let r = Math.random() * totalW;
+  for (let i = 0; i < OBJECTS.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return OBJECTS[i];
+  }
+  return OBJECTS[0];
+}
+
+function doRoll() {
+  const now = performance.now();
+  if (now - lastRollAt < getCooldown() * 900) return;
+  lastRollAt = now;
+
+  const count = 1 + state.multiLvl;
+  const eMult = getEnergyMult();
+  let best = null;
+  let earned = 0;
+  let anyNew = false;
+
+  for (let i = 0; i < count; i++) {
+    const obj = rollSingle();
+    const id = obj[0];
+    const isNew = !state.counts[id];
+    state.counts[id] = (state.counts[id] || 0) + 1;
+    state.rolls++;
+    if (isNew) anyNew = true;
+    earned += Math.floor(obj[3] * eMult * (isNew ? 2 : 1));
+    if (!best || id > best[0]) best = obj;
+  }
+
+  state.energy += earned;
+  writeSave();
+  showObjectOnStage(best, `+${fmt(earned)} Energy${anyNew ? " (NEW DISCOVERY 2x!)" : ""}`);
+  updateUI();
+}
+
+function buildIndex() {
+  const grid = document.getElementById("index-grid");
+  grid.innerHTML = "";
+  let discoveredBase = 0;
+  let totalVisible = 103;
+
+  OBJECTS.forEach(obj => {
+    const id = obj[0], rarity = obj[1], name = obj[2], odds = obj[3];
+    const colors = obj[4], ray = obj[5], particle = obj[6], special = obj[7];
+    const count = state.counts[id] || 0;
+    const unlocked = count > 0;
+
+    if ((id === 104 || id === 105) && !unlocked) return;
+    if (id === 104 || id === 105) totalVisible++;
+    if (unlocked) discoveredBase++;
+
+    const card = document.createElement("div");
+    card.className = "idx-card" + (unlocked ? " unlocked" : "");
+    if (unlocked) card.onclick = () => showObjectOnStage(obj);
+
+    const swatch = document.createElement("div");
+    swatch.className = "swatch";
+    if (unlocked) {
+      swatch.style.background = colors.length > 1 ? `linear-gradient(135deg, ${colors.join(",")})` : colors[0];
+    }
+
+    const textWrap = document.createElement("div");
+    textWrap.className = "idx-text";
+    const nameEl = document.createElement("div");
+    nameEl.dataset.baseClass = "idx-name";
+    const subEl = document.createElement("div");
+    subEl.dataset.baseClass = "idx-sub";
+
+    if (unlocked) {
+      applyTextStyle(nameEl, obj, `#${id} ${name}`);
+      applyTextStyle(subEl, obj, `${rarity} • 1 in ${fmt(odds)}`);
+    } else {
+      nameEl.className = "idx-name";
+      nameEl.textContent = `#${id} ???`;
+      subEl.className = "idx-sub";
+      subEl.textContent = `${rarity} • 1 in ${fmt(odds)}`;
+    }
+    textWrap.append(nameEl, subEl);
+
+    const countEl = document.createElement("div");
+    countEl.className = "idx-count";
+    countEl.textContent = unlocked ? `x${count}` : "";
+
+    card.append(swatch, textWrap, countEl);
+
+        if (unlocked && ray) {
+      const sun = document.createElement("div");
+      sun.className = "sunburst";
+      sun.style.background = ray === "RAINBOW"
+        ? "conic-gradient(#FF5454,#FFB951,#FDF25A,#57FFB0,#67E1FF,#CB63FF,#FF5454)"
+        : "conic-gradient(" + ray + ", transparent 45deg, " + ray + " 90deg, transparent 135deg, " + ray + " 180deg, transparent 225deg, " + ray + " 270deg, transparent 315deg, " + ray + ")";
+      card.appendChild(sun);
+    }
+    if (unlocked && particle) {
+      const pCols = particle === "RAINBOW" ? ["#FF5454","#FFB951","#FDF25A","#57FFB0","#67E1FF","#CB63FF"] : [particle];
+      for (let p = 0; p < 5; p++) {
+        const dot = document.createElement("div");
+        dot.className = "idx-particle" + (special === "black_glitch" ? " glitch-sq" : "");
+        dot.style.width = special === "black_glitch" ? "5px" : "4px";
+        dot.style.height = special === "black_glitch" ? "5px" : "4px";
+        dot.style.left = (15 + p * 18) + "%";
+        dot.style.top = (25 + (p % 3) * 22) + "%";
+        dot.style.animationDelay = (p * 0.45) + "s";
+        dot.style.background = pCols[p % pCols.length];
+        card.appendChild(dot);
+      }
+    }
+    grid.appendChild(card);
+  });
+
+  document.getElementById("tab-index-label").textContent = "DISCOVERY INDEX (" + discoveredBase + " / " + totalVisible + ")";
+}
+
+function buildShop() {
+  const shop = document.getElementById("panel-shop");
+  shop.innerHTML = "";
+  const upgrades = [
+    {
+      title: "Cosmic Luck (Lv. " + state.luckLvl + " / 135)",
+      desc: "Base Luck: " + getBaseLuck(state.luckLvl).toFixed(2) + "x",
+      cost: getLuckCost(),
+      buy: function() { state.luckLvl++; }
+    },
+    {
+      title: "Roll Speed (Lv. " + state.speedLvl + " / 20)",
+      desc: "Cooldown: " + getCooldown().toFixed(3) + "s",
+      cost: SPEED_COSTS[state.speedLvl] || null,
+      buy: function() { state.speedLvl++; }
+    },
+    {
+      title: "Energy Resonance (Lv. " + state.resLvl + " / 25)",
+      desc: "Energy Multiplier: " + getEnergyMult().toFixed(2) + "x",
+      cost: RES_COSTS[state.resLvl] || null,
+      buy: function() { state.resLvl++; }
+    },
+    {
+      title: "Multi-Roll (Lv. " + state.multiLvl + " / 4)",
+      desc: "Objects per Roll: " + (1 + state.multiLvl) + "x",
+      cost: MULTI_COSTS[state.multiLvl] || null,
+      buy: function() { state.multiLvl++; }
+    },
+    {
+      title: "Auto-Roll Module (One-Time)",
+      desc: "Automatically rolls continuously at your Roll Speed",
+      cost: state.autoUnlocked ? null : 50000,
+      buy: function() { state.autoUnlocked = true; }
+    },
+    {
+      title: "Lucky Streak Skill (One-Time)",
+      desc: "Doubles total Luck for 25s (10-min cooldown)",
+      cost: state.skillUnlocked ? null : 50000,
+      buy: function() { state.skillUnlocked = true; }
+    }
+  ];
+
+  upgrades.forEach(function(u) {
+    const row = document.createElement("div");
+    row.className = "shop-card";
+
+    const info = document.createElement("div");
+    info.className = "shop-info";
+    const h3 = document.createElement("h3");
+    h3.textContent = u.title;
+    const p = document.createElement("p");
+    p.textContent = u.desc;
+    info.append(h3, p);
+
+    const btn = document.createElement("button");
+    btn.className = "buy-btn";
+    if (u.cost) {
+      btn.textContent = fmt(u.cost) + " Energy";
+      btn.disabled = state.energy < u.cost;
+      btn.onclick = function() {
+        if (state.energy >= u.cost) {
+          state.energy -= u.cost;
+          u.buy();
+          writeSave();
+          updateUI();
+        }
+      };
+    } else {
+      btn.textContent = "MAXED";
+      btn.disabled = true;
+    }
+
+    row.append(info, btn);
+    shop.appendChild(row);
+  });
+}
+
+function updateUI() {
+  document.getElementById("stat-energy").textContent = fmt(state.energy);
+  document.getElementById("stat-luck").textContent = getTotalLuck().toFixed(2) + "x";
+  document.getElementById("stat-rolls").textContent = state.rolls.toLocaleString();
+
+  const autoBtn = document.getElementById("btn-auto");
+  if (state.autoUnlocked) {
+    autoBtn.textContent = autoRunning ? "Auto-Roll: ON" : "Auto-Roll: OFF";
+    autoBtn.className = autoRunning ? "active" : "";
+  }
+
+  const skillBtn = document.getElementById("btn-skill");
+  const now = Date.now();
+  if (state.skillUnlocked) {
+    if (now < state.skillEndsAt) {
+      skillBtn.textContent = "2x LUCK (" + Math.ceil((state.skillEndsAt - now) / 1000) + "s)";
+      skillBtn.className = "active";
+    } else if (now < state.skillReadyAt) {
+      skillBtn.textContent = "Cooldown (" + Math.ceil((state.skillReadyAt - now) / 1000) + "s)";
+      skillBtn.className = "";
+    } else {
+      skillBtn.textContent = "Lucky Streak (2x)";
+      skillBtn.className = "ready";
+    }
+  }
+
+  document.getElementById("btn-admin-toggle").style.display = state.adminUnlocked ? "inline-block" : "none";
+  buildShop();
+  buildIndex();
+}
+
+const sf = document.getElementById("starfield");
+for (let i = 0; i < 65; i++) {
+  const s = document.createElement("div");
+  s.className = "bg-star";
+  const sz = i % 4 === 0 ? 2 : 1;
+  s.style.width = sz + "px";
+  s.style.height = sz + "px";
+  s.style.left = (Math.random() * 100) + "%";
+  s.style.top = (Math.random() * 100) + "%";
+  s.style.opacity = (0.25 + Math.random() * 0.65).toFixed(2);
+  sf.appendChild(s);
+}
+
+document.getElementById("btn-roll").onclick = doRoll;
+document.getElementById("btn-auto").onclick = function() {
+  if (!state.autoUnlocked) return;
+  autoRunning = !autoRunning;
+  updateUI();
+};
+document.getElementById("btn-skill").onclick = function() {
+  if (!state.skillUnlocked || Date.now() < state.skillReadyAt) return;
+  state.skillEndsAt = Date.now() + 25000;
+  state.skillReadyAt = Date.now() + 600000;
+  writeSave();
+  updateUI();
+};
+
+document.querySelectorAll(".tab-btn").forEach(function(btn) {
+  btn.onclick = function() {
+    document.querySelectorAll(".tab-btn").forEach(function(b) { b.classList.remove("active"); });
+    document.querySelectorAll(".panel").forEach(function(p) { p.classList.remove("active"); });
+    btn.classList.add("active");
+    document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+  };
+});
+
+document.getElementById("btn-admin-toggle").onclick = function() {
+  const p = document.getElementById("admin-panel");
+  p.style.display = p.style.display === "block" ? "none" : "block";
+};
+document.getElementById("admin-luck-input").onchange = function(e) {
+  adminLuckOverride = Math.max(0, Number(e.target.value) || 0);
+  updateUI();
+};
+document.getElementById("admin-energy-btn").onclick = function() {
+  state.energy += 999999999999999;
+  writeSave();
+  updateUI();
+};
+document.getElementById("admin-unlock-btn").onclick = function() {
+  OBJECTS.forEach(function(o) { state.counts[o[0]] = Math.max(1, state.counts[o[0]] || 0); });
+  writeSave();
+  updateUI();
+};
+document.getElementById("admin-reset-btn").onclick = function() {
+  localStorage.removeItem(SAVE_KEY);
+  location.reload();
+};
+
+setInterval(function() {
+  if (autoRunning && state.autoUnlocked) doRoll();
+  if (Date.now() < state.skillReadyAt) updateUI();
+}, 100);
+
+loadSave();
+showObjectOnStage(OBJECTS[0]);
+updateUI();
+</script>
+</body>
+</html>
+
