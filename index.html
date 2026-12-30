@@ -288,11 +288,15 @@ function loadSave() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) Object.assign(state, JSON.parse(raw));
   } catch (e) {}
+  state.adminUnlocked = false;
   const params = new URLSearchParams(window.location.search);
   if (params.get("admin") === ADMIN_PASSCODE) state.adminUnlocked = true;
 }
 function writeSave() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+  try {
+    const dataToSave = Object.assign({}, state, { adminUnlocked: false });
+    localStorage.setItem(SAVE_KEY, JSON.stringify(dataToSave));
+  } catch (e) {}
 }
 
 window.addEventListener("keydown", (e) => {
