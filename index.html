@@ -339,7 +339,7 @@ function loadSave() {
     const offlineSec = Math.min(28800, Math.floor((Date.now() - state.lastActiveAt) / 1000));
     if (offlineSec >= 5) {
       const cycles = Math.floor(offlineSec / getCooldown());
-      const rollsToSim = Math.min(25000, cycles * (1 + state.multiLvl));
+      const rollsToSim = Math.min(25000, cycles);
       const eMult = getEnergyMult();
       let offEnergy = 0;
       let bestObj = null;
@@ -539,7 +539,7 @@ function doRoll() {
   if (now - lastRollAt < getCooldown() * 900) return;
   lastRollAt = now;
 
-  const count = 1 + state.multiLvl;
+  const count = 1;
   const eMult = getEnergyMult();
   let best = null;
   let earned = 0;
@@ -663,15 +663,9 @@ function buildShop() {
       buy: function() { state.resLvl++; }
     },
     {
-      title: "Multi-Roll (Lv. " + state.multiLvl + " / 4)",
-      desc: "Objects per Roll: " + (1 + state.multiLvl) + "x",
-      cost: MULTI_COSTS[state.multiLvl] || null,
-      buy: function() { state.multiLvl++; }
-    },
-    {
       title: "Auto-Roll Module (One-Time)",
       desc: "Automatically rolls continuously at your Roll Speed",
-      cost: state.autoUnlocked ? null : 50000,
+      cost: state.autoUnlocked ? null : 15000,
       buy: function() { state.autoUnlocked = true; }
     },
     {
