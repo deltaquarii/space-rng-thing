@@ -761,6 +761,11 @@ setInterval(function() {
   if (Date.now() < state.skillReadyAt) updateUI();
 }, 100);
 
+ window.addEventListener("beforeunload", writeSave);
+document.addEventListener("visibilitychange", function() {
+  if (document.hidden) writeSave();
+});
+
 loadSave();
 showObjectOnStage(OBJECTS[0]);
 updateUI();
