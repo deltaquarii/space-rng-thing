@@ -331,6 +331,15 @@ function loadSave() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) Object.assign(state, JSON.parse(raw));
   } catch (e) {}
+  if (state.multiLvl && state.multiLvl > 0) {
+    let refund = 0;
+    for (let m = 0; m < state.multiLvl; m++) {
+      refund += (MULTI_COSTS[m] || 0);
+    }
+    state.energy += refund;
+    state.multiLvl = 0;
+    writeSave();
+  }
   state.adminUnlocked = false;
   const params = new URLSearchParams(window.location.search);
   if (params.get("admin") === ADMIN_PASSCODE) state.adminUnlocked = true;
