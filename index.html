@@ -277,10 +277,10 @@ let state = {
   luckLvl: 0, speedLvl: 0, resLvl: 0, multiLvl: 0,
   autoUnlocked: false, skillUnlocked: false,
   skillEndsAt: 0, skillReadyAt: 0,
+  autoRunning: false, lastActiveAt: Date.now(),
   counts: {}, adminUnlocked: false
 };
 let adminLuckOverride = 0;
-let autoRunning = false;
 let lastRollAt = 0;
 
 function loadSave() {
@@ -291,9 +291,44 @@ function loadSave() {
   state.adminUnlocked = false;
   const params = new URLSearchParams(window.location.search);
   if (params.get("admin") === ADMIN_PASSCODE) state.adminUnlocked = true;
+
+  if (state.autoUnlocked && state.autoRunning && state.lastActiveAt) {
+    const offlineSec = Math.min(28800, Math.floor((Date.now() - state.lastActiveAt) / 1000));
+    if (offlineSec >= 5) {
+      const cycles = Math.floor(offlineSec / getCooldown());
+      const rollsToSim = Math.min(25000, cycles * (1 + state.multiLvl));
+      const eMult = getEnergyMult();
+      let offEnergy = 0;
+      let bestObj = null;
+
+      for (let i = 0; i < rollsToSim; i++) {
+        const obj = rollSingle();
+        const id = obj[0];
+        const isNew = !state.counts[id];
+        state.counts[id] = (state.counts[id] || 0) + 1;
+        state.rolls++;
+        offEnergy += Math.floor(obj[3] * eMult * (isNew ? 2 : 1));
+        if (!bestObj || id > bestObj[0]) bestObj = obj;
+      }
+
+      if (rollsToSim > 0) {
+        state.energy += offEnergy;
+        writeSave();
+        setTimeout(function() {
+          alert(
+            "Welcome back! (Offline for " + offlineSec + "s)\n" +
+            "Auto-Rolled: " + rollsToSim.toLocaleString() + " objects\n" +
+            "Energy Earned: +" + fmt(offEnergy) + "\n" +
+            "Best Drop: " + bestObj[2] + " (" + bestObj[1] + ")"
+          );
+        }, 300);
+      }
+    }
+  }
 }
 function writeSave() {
   try {
+    state.lastActiveAt = Date.now();
     const dataToSave = Object.assign({}, state, { adminUnlocked: false });
     localStorage.setItem(SAVE_KEY, JSON.stringify(dataToSave));
   } catch (e) {}
@@ -637,8 +672,8 @@ function updateUI() {
 
   const autoBtn = document.getElementById("btn-auto");
   if (state.autoUnlocked) {
-    autoBtn.textContent = autoRunning ? "Auto-Roll: ON" : "Auto-Roll: OFF";
-    autoBtn.className = autoRunning ? "active" : "";
+    autoBtn.textContent = state.autoRunning ? "Auto-Roll: ON" : "Auto-Roll: OFF";
+    autoBtn.className = state.autoRunning ? "active" : "";
   }
 
   const skillBtn = document.getElementById("btn-skill");
@@ -677,7 +712,8 @@ for (let i = 0; i < 65; i++) {
 document.getElementById("btn-roll").onclick = doRoll;
 document.getElementById("btn-auto").onclick = function() {
   if (!state.autoUnlocked) return;
-  autoRunning = !autoRunning;
+  state.autoRunning = !state.autoRunning;
+  writeSave();
   updateUI();
 };
 document.getElementById("btn-skill").onclick = function() {
@@ -721,7 +757,7 @@ document.getElementById("admin-reset-btn").onclick = function() {
 };
 
 setInterval(function() {
-  if (autoRunning && state.autoUnlocked) doRoll();
+  if (state.autoRunning && state.autoUnlocked) doRoll();
   if (Date.now() < state.skillReadyAt) updateUI();
 }, 100);
 
