@@ -369,7 +369,9 @@ function loadSave() {
     }
   }
 }
+let isResetting = false;
 function writeSave() {
+  if (isResetting) return;
   try {
     state.lastActiveAt = Date.now();
     const dataToSave = Object.assign({}, state, { adminUnlocked: false });
@@ -808,6 +810,7 @@ document.getElementById("admin-unlock-btn").onclick = function() {
   updateUI();
 };
 document.getElementById("admin-reset-btn").onclick = function() {
+  isResetting = true;
   localStorage.removeItem(SAVE_KEY);
   location.reload();
 };
@@ -864,6 +867,7 @@ document.getElementById("btn-player-reset").onclick = function() {
       btn.style.background = "#dc2626";
     }, 4000);
   } else {
+    isResetting = true;
     localStorage.removeItem(SAVE_KEY);
     location.reload();
   }
