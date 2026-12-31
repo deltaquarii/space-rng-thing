@@ -38,6 +38,24 @@
   #btn-skill.ready { background: #d97706; }
   #btn-skill.active { background: #eab308; color: #09090b; }
   #btn-admin-toggle { background: #7c3aed; display: none; }
+ #btn-settings-gear {
+    position: absolute; bottom: 12px; left: 16px; z-index: 5;
+    width: 34px; height: 34px; padding: 0; border-radius: 8px;
+    background: rgba(30, 41, 59, 0.85); border: 1px solid #334155;
+    font-size: 16px; display: flex; align-items: center; justify-content: center;
+  }
+  #btn-settings-gear:hover { background: #334155; }
+  .settings-box {
+    background: #1a1d28; border: 1px solid #262938; border-radius: 10px;
+    padding: 14px; margin-bottom: 12px;
+  }
+  .settings-box h3 { font-size: 14px; color: #f8fafc; margin-bottom: 4px; }
+  .settings-box p { font-size: 12px; color: #94a3b8; margin-bottom: 10px; }
+  .settings-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .settings-row input {
+    background: #09090f; border: 1px solid #334155; color: #fff;
+    padding: 8px 10px; border-radius: 6px; font-size: 13px; width: 150px;
+  }
   #admin-panel {
     display: none; position: absolute; top: 48px; right: 16px; z-index: 20; width: 260px;
     background: #131129; border: 1px solid #6d28d9; border-radius: 10px; padding: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);
@@ -126,6 +144,7 @@
     <div id="roll-gain"></div>
   </div>
   <div id="controls">
+   <button id="btn-settings-gear" title="Settings">⚙️</button>
     <button id="btn-roll">ROLL</button>
     <button id="btn-auto">Auto-Roll: Locked</button>
     <button id="btn-skill">Lucky Streak: Locked</button>
@@ -144,9 +163,32 @@
   <div id="tabs">
     <button class="tab-btn active" data-tab="shop">UPGRADE SHOP</button>
     <button class="tab-btn" data-tab="index" id="tab-index-label">DISCOVERY INDEX (0 / 103)</button>
+    <button class="tab-btn" data-tab="settings" id="tab-settings" style="display:none;">SETTINGS</button>
   </div>
   <div class="panel active" id="panel-shop"></div>
   <div class="panel" id="panel-index"><div id="index-grid"></div></div>
+  <div class="panel" id="panel-settings">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="font-size:15px; color:#e2e8f0;">Game Settings</h3>
+      <button id="btn-close-settings" style="background:#334155; padding:6px 12px; font-size:12px;">Close ✕</button>
+    </div>
+
+    <div class="settings-box">
+      <h3>Luck Usage Limiter</h3>
+      <p id="luck-cap-desc">Lower your active base luck (between 1.00x and your max unlocked luck) to hunt missed lower-tier objects.</p>
+      <div class="settings-row">
+        <input type="number" step="0.25" min="1" id="input-luck-usage" placeholder="e.g. 5.0" />
+        <button id="btn-apply-luck" style="background:#2563eb;">Apply Luck</button>
+        <button id="btn-max-luck" style="background:#475569;">Use Max Luck</button>
+      </div>
+    </div>
+
+    <div class="settings-box" style="border-color:#7f1d1d;">
+      <h3 style="color:#fca5a5;">Danger Zone</h3>
+      <p>Permanently wipe all Energy, upgrades, and Discovery Index progress.</p>
+      <button id="btn-player-reset" style="background:#dc2626;">Reset Data</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -278,6 +320,7 @@ let state = {
   autoUnlocked: false, skillUnlocked: false,
   skillEndsAt: 0, skillReadyAt: 0,
   autoRunning: false, lastActiveAt: Date.now(),
+  customLuckCap: null,
   counts: {}, adminUnlocked: false
 };
 let adminLuckOverride = 0;
@@ -367,9 +410,16 @@ function getBaseLuck(lvl) {
   return l;
 }
 function getTotalLuck() {
-  let l = adminLuckOverride > 0 ? adminLuckOverride : getBaseLuck(state.luckLvl);
-  if (Date.now() < state.skillEndsAt) l *= 2;
-  return l;
+  if (adminLuckOverride > 0) {
+    return Date.now() < state.skillEndsAt ? adminLuckOverride * 2 : adminLuckOverride;
+  }
+  const maxUnlocked = getBaseLuck(state.luckLvl);
+  let activeBase = maxUnlocked;
+  if (state.customLuckCap !== null && state.customLuckCap >= 1) {
+    activeBase = Math.min(maxUnlocked, state.customLuckCap);
+  }
+  if (Date.now() < state.skillEndsAt) activeBase *= 2;
+  return activeBase;
 }
 function getCooldown() { return Math.max(0.5, 2.0 - state.speedLvl * 0.075); }
 function getEnergyMult() { return 1.0 + state.resLvl * 0.25; }
@@ -691,10 +741,16 @@ function updateUI() {
     }
   }
 
-  document.getElementById("btn-admin-toggle").style.display = state.adminUnlocked ? "inline-block" : "none";
+    document.getElementById("btn-admin-toggle").style.display = state.adminUnlocked ? "inline-block" : "none";
   buildShop();
   buildIndex();
+
+  const maxBase = getBaseLuck(state.luckLvl);
+  const activeBase = (state.customLuckCap !== null) ? Math.min(maxBase, state.customLuckCap) : maxBase;
+  document.getElementById("luck-cap-desc").textContent =
+    "Active Base Luck: " + activeBase.toFixed(2) + "x (Max Unlocked: " + maxBase.toFixed(2) + "x). Set between 1.00x and " + maxBase.toFixed(2) + "x.";
 }
+
 
 const sf = document.getElementById("starfield");
 for (let i = 0; i < 65; i++) {
@@ -754,6 +810,63 @@ document.getElementById("admin-unlock-btn").onclick = function() {
 document.getElementById("admin-reset-btn").onclick = function() {
   localStorage.removeItem(SAVE_KEY);
   location.reload();
+};
+
+ function openTab(tabName) {
+  document.querySelectorAll(".tab-btn").forEach(function(b) { b.classList.remove("active"); });
+  document.querySelectorAll(".panel").forEach(function(p) { p.classList.remove("active"); });
+  const tabBtn = document.querySelector('.tab-btn[data-tab="' + tabName + '"]');
+  if (tabBtn) tabBtn.classList.add("active");
+  document.getElementById("panel-" + tabName).classList.add("active");
+}
+
+document.getElementById("btn-settings-gear").onclick = function() {
+  const sTab = document.getElementById("tab-settings");
+  sTab.style.display = "inline-block";
+  openTab("settings");
+};
+
+document.getElementById("btn-close-settings").onclick = function() {
+  document.getElementById("tab-settings").style.display = "none";
+  openTab("shop");
+};
+
+document.getElementById("btn-apply-luck").onclick = function() {
+  const maxBase = getBaseLuck(state.luckLvl);
+  const val = parseFloat(document.getElementById("input-luck-usage").value);
+  if (!isNaN(val) && val >= 1) {
+    state.customLuckCap = Math.min(maxBase, val);
+    document.getElementById("input-luck-usage").value = state.customLuckCap;
+    writeSave();
+    updateUI();
+  }
+};
+
+document.getElementById("btn-max-luck").onclick = function() {
+  state.customLuckCap = null;
+  document.getElementById("input-luck-usage").value = "";
+  writeSave();
+  updateUI();
+};
+
+let resetConfirmStep = false;
+let resetTimer = null;
+document.getElementById("btn-player-reset").onclick = function() {
+  const btn = this;
+  if (!resetConfirmStep) {
+    resetConfirmStep = true;
+    btn.textContent = "Are You Sure? Click Again to Wipe";
+    btn.style.background = "#991b1b";
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(function() {
+      resetConfirmStep = false;
+      btn.textContent = "Reset Data";
+      btn.style.background = "#dc2626";
+    }, 4000);
+  } else {
+    localStorage.removeItem(SAVE_KEY);
+    location.reload();
+  }
 };
 
 setInterval(function() {
